@@ -1,74 +1,105 @@
-//
-//  ARGameView.swift
-//  Alarme!
-//
-//  Created by Gisella Jayata on 28/03/26.
-//
-
 import SwiftUI
 import RealityKit
 import ARKit
+import AlarmKit
+import AVFoundation
 
 struct ARGameView: View {
+    @Binding var flowState: AlarmFlowState
+    
     @State private var charactersFound = 0
-    private let maxSpawns = 3
+    @State private var showInstructions = false
+    
+    let maxSpawns: Int
     
     var body: some View {
+        
         ZStack {
-            // 1. The AR Camera Background
             ARViewContainer(charactersFound: $charactersFound, maxSpawns: maxSpawns)
                 .ignoresSafeArea()
             
-            // 2. UI Overlays
-            if charactersFound == 0 {
-                VStack {
-                    Text("Please move around\nand find the character.")
-                        .multilineTextAlignment(.center)
-                        .padding()
-                        .background(.white.opacity(0.8))
-                        .cornerRadius(15)
-                        .padding(.top, 100)
-                    Spacer()
-                }
-            }
             
-            // 3. Victory Screen (Yellow Overlay)
-            if charactersFound >= maxSpawns {
-                Color("YellowAlarme").opacity(0.8)
-                    .ignoresSafeArea()
-                    .animation(.easeInOut(duration: 0.5), value: charactersFound)
-                
-                VStack {
-                    Text("You woke up!")
-                        .font(.largeTitle.bold())
-                        .foregroundColor(.black)
-                    
-                    Text("Found all \(maxSpawns) characters.")
-                        .font(.headline)
-                        .foregroundColor(.black.opacity(0.7))
-                }
-            }
-            
-            // 4. Score Counter
             VStack {
-                HStack {
+                HStack(alignment: .center) {
+                    
+                    counterSticker
+                    
                     Spacer()
-                    Text("\(charactersFound) / \(maxSpawns)")
-                        .font(.title2.bold())
-                        .padding()
-                        .background(.black.opacity(0.5))
-                        .foregroundColor(.white)
-                        .clipShape(Capsule())
-                        .padding()
+                    
+                    Button(action: {
+                        withAnimation(.spring()) { showInstructions.toggle() }
+                    }) {
+                        Image(systemName: "info.circle.fill")
+                            .font(.system(size: 30))
+                            .foregroundColor(Color("OrangeAlarme"))
+                            .background(Circle().fill(Color("BackgroundColor")))
+                            .popover(isPresented: $showInstructions, attachmentAnchor: .rect(.bounds), arrowEdge: .top) {
+                                VStack(alignment: .leading, spacing: 10) {
+                                    Text("Look around your room!")
+                                        .font(.subheadline)
+                                        .foregroundStyle(Color.black)
+                                }
+                                .padding(.horizontal, 20)
+                                .presentationCompactAdaptation(.popover)
+                            }
+                    }
+                   
+                    
+                    
                 }
+                .padding(.horizontal, 40)
+                .padding(.top, 25)
+                .padding(.trailing, -13)
+                
                 Spacer()
             }
+        }
+        .animation(.default, value: charactersFound)
+        .onChange(of: charactersFound) { oldValue, newValue in
+            if newValue >= maxSpawns {
+                handleGameCompletion()
+            }
+        }
+    }
+        
+    private var counterSticker: some View {
+        ZStack(alignment: .leading) {
+            Text("\(charactersFound) / \(maxSpawns)")
+                .font(.system(size: 22, weight: .bold, design: .rounded))
+                .foregroundColor(.black.opacity(0.8))
+                .padding(.vertical, 10)
+                .padding(.leading, 50)
+                .padding(.trailing, 25)
+                .background(Color("BackgroundColor"))
+                .clipShape(Capsule())
+                .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
+            
+            Image("ill_floating_ball_happy")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 55, height: 55)
+                .background(Circle().fill(Color("YellowAlarme")))
+                .overlay(Circle().stroke(Color.black.opacity(0.05), lineWidth: 1))
+                .offset(x: -15)
+                .shadow(color: .black.opacity(0.15), radius: 4, x: 2, y: 2)
+        }
+    }
+    
+   
+    
+    
+    private func handleGameCompletion() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+            if let uuid = UUID(uuidString: FlowManager.shared.activeAlarmID) {
+                try? AlarmManager.shared.stop(id: uuid)
+            }
+            flowState = .completion
         }
     }
 }
 
 #Preview {
-    ARGameView()
+    ARGameView(flowState: .constant(.none), maxSpawns: 3)
 }
 
 struct ARViewContainer: UIViewRepresentable {
@@ -78,17 +109,14 @@ struct ARViewContainer: UIViewRepresentable {
     func makeUIView(context: Context) -> ARView {
         let arView = ARView(frame: .zero)
         
-        // Basic World Tracking (No plane detection needed since it floats)
         let config = ARWorldTrackingConfiguration()
         arView.session.run(config)
         
-        // Add tap gesture to catch the character
         let tapGesture = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTap(_:)))
         arView.addGestureRecognizer(tapGesture)
         
         context.coordinator.arView = arView
         
-        // Spawn the very first character
         context.coordinator.spawnCharacter()
         
         return arView
@@ -100,80 +128,118 @@ struct ARViewContainer: UIViewRepresentable {
         Coordinator(self)
     }
     
-    // MARK: - The Brains of the AR
     class Coordinator: NSObject {
         var parent: ARViewContainer
         weak var arView: ARView?
         var currentCharacterAnchor: AnchorEntity?
+        var audioPlayer: AVAudioPlayer?
         
         init(_ parent: ARViewContainer) {
             self.parent = parent
         }
         
+        func playSqueak() {
+            try? AVAudioSession.sharedInstance().setCategory(.ambient, options: .mixWithOthers)
+            try? AVAudioSession.sharedInstance().setActive(true)
+            
+            guard let url = Bundle.main.url(forResource: "squeak", withExtension: "mp3") else { return }
+            audioPlayer = try? AVAudioPlayer(contentsOf: url)
+            audioPlayer?.play()
+            
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        }
+        
         @objc func handleTap(_ recognizer: UITapGestureRecognizer) {
             guard let arView = arView else { return }
-            
-            // Check if game is already over
             if parent.charactersFound >= parent.maxSpawns { return }
             
-            // Find where the user tapped on the screen
             let tapLocation = recognizer.location(in: arView)
             
-            // Check if they tapped our 3D Entity
-            if let hitEntity = arView.entity(at: tapLocation) {
-                // 1. Remove the old character
-                currentCharacterAnchor?.removeFromParent()
+            if let hitEntity = arView.entity(at: tapLocation) as? ModelEntity {
+                hitEntity.components[CollisionComponent.self] = nil
                 
-                // 2. Increase Score
+                let isLastCharacter = (parent.charactersFound + 1) == parent.maxSpawns
                 parent.charactersFound += 1
-                
-                // 3. Vibrate phone for feedback
-                UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
-                
-                // 4. Spawn a new one if game isn't over
-                if parent.charactersFound < parent.maxSpawns {
-                    spawnCharacter()
+                playSqueak()
+
+                if isLastCharacter {
+                    if let happyTexture = try? TextureResource.load(named: "ill_floating_ball_happy") {
+                        var happyMaterial = UnlitMaterial()
+                        happyMaterial.color = .init(tint: .white, texture: .init(happyTexture))
+                        happyMaterial.blending = .transparent(opacity: 1.0)
+                        hitEntity.model?.materials = [happyMaterial]
+                    }
+
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                        self.currentCharacterAnchor?.removeFromParent()
+                    }
+                    
+                } else {
+                    var startleTransform = hitEntity.transform
+                    startleTransform.scale = SIMD3<Float>(1.4, 1.4, 1.4)
+                    hitEntity.move(to: startleTransform, relativeTo: hitEntity.parent, duration: 0.1, timingFunction: .easeOut)
+                    
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                        let escapeAngle = Float.random(in: 0...(2 * .pi))
+                        var runTransform = hitEntity.transform
+                        runTransform.translation += SIMD3<Float>(cos(escapeAngle) * 1.5, 0.5, sin(escapeAngle) * 1.5)
+                        runTransform.scale = .zero
+                        
+                        hitEntity.move(to: runTransform, relativeTo: hitEntity.parent, duration: 0.4, timingFunction: .easeIn)
+                        
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                            self.currentCharacterAnchor?.removeFromParent()
+                            self.spawnCharacter()
+                        }
+                    }
                 }
+                
+                UIImpactFeedbackGenerator(style: isLastCharacter ? .heavy : .medium).impactOccurred()
             }
         }
         
         func spawnCharacter() {
             guard let arView = arView else { return }
             
-            // 1. Math for a random 360 degree spot
             let randomAngle = Float.random(in: 0...(2 * .pi))
-            let distance: Float = Float.random(in: 1.0...2.0) // 1 to 2 meters away
+            
+            let distance: Float = Float.random(in: 1.0...2.5)
             
             let x = cos(randomAngle) * distance
             let z = sin(randomAngle) * distance
-            let y = Float.random(in: -0.3...0.5) // Random height around eye level
+            
+            let y = Float.random(in: -0.8...2.0)
             
             let position = SIMD3<Float>(x, y, z)
             
-            // 2. Create the flat 2D plane for the character
-            let planeMesh = MeshResource.generatePlane(width: 0.3, height: 0.3)
+            let planeMesh = MeshResource.generatePlane(width: 0.35, height: 0.35)
             
-            // 🎨 SETTING YOUR CUSTOM IMAGE HERE:
-            // Replace `.yellow` with your image by using:
-            // var material = UnlitMaterial()
-            // material.color = .init(texture: .init(try! TextureResource.load(named: "YourImageName")))
-            var material = UnlitMaterial(color: .yellow)
-            material.blending = .transparent(opacity: 1.0) // Keeps PNG backgrounds clear
+            var material = UnlitMaterial()
+            if let textureResource = try? TextureResource.load(named: "ill_floating_ball") {
+                let materialTexture = MaterialParameters.Texture(textureResource)
+                material.color = UnlitMaterial.BaseColor(tint: .white, texture: materialTexture)
+            } else {
+                material.color = UnlitMaterial.BaseColor(tint: .yellow)
+            }
+            material.blending = .transparent(opacity: 1.0)
             
             let characterEntity = ModelEntity(mesh: planeMesh, materials: [material])
-            
-            // Make sure we can tap it
             characterEntity.generateCollisionShapes(recursive: true)
             
-            // 3. Anchor it in the world
-            let anchor = AnchorEntity(world: position)
-            anchor.addChild(characterEntity)
+            let billboard = BillboardComponent()
+            characterEntity.components.set(billboard)
             
-            // 4. IMPORTANT: Make the flat image face the user's starting point (0,0,0)
-            anchor.look(at: .zero, from: position, relativeTo: nil)
+            let worldAnchor = AnchorEntity(world: position)
             
-            arView.scene.addAnchor(anchor)
-            self.currentCharacterAnchor = anchor
+            characterEntity.scale = .zero
+            worldAnchor.addChild(characterEntity)
+            arView.scene.addAnchor(worldAnchor)
+            
+            var spawnTransform = characterEntity.transform
+            spawnTransform.scale = SIMD3<Float>(1, 1, 1)
+            characterEntity.move(to: spawnTransform, relativeTo: worldAnchor, duration: 0.4, timingFunction: .easeOut)
+            
+            self.currentCharacterAnchor = worldAnchor
         }
     }
 }

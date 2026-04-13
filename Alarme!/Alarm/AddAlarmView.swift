@@ -1,14 +1,15 @@
 import SwiftUI
 import AlarmKit
+import UIKit
 
 struct AddAlarmView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(ViewModel.self) private var viewModel
     
-    let alarmToEdit: AlarmKit.Alarm?
+    let alarmToEdit: AppAlarmRecord?
     @State private var userInput = AlarmForm()
     
-    init(alarmToEdit: AlarmKit.Alarm? = nil) {
+    init(alarmToEdit: AppAlarmRecord? = nil) {
         self.alarmToEdit = alarmToEdit
         
         if let alarm = alarmToEdit {
@@ -23,57 +24,72 @@ struct AddAlarmView: View {
             Color("BackgroundColor").ignoresSafeArea()
             
             VStack(spacing: 30) {
-
-                Button(action: {
-                    if let alarm = alarmToEdit {
-                        viewModel.updateAlarm(alarm, with: userInput)
-                    } else {
-                        viewModel.scheduleAlarm(with: userInput)
-                    }
-                    dismiss()
-                }) {
-                    Image(systemName: "checkmark")
-                        .font(.title2.bold())
-                        .foregroundColor(.white)
-                        .padding(15)
-                        .background(Color("OrangeAlarme"))
-                        .clipShape(Circle())
-                }
-                .padding(.top, 65)
                 
-                HStack() {
-                    Picker("Hour", selection: Binding(
+                HStack {
+                    Button(action: {
+                        dismiss()
+                    }) {
+                        Image(systemName: "xmark")
+                            .font(.title2.bold())
+                            .foregroundColor(Color.gray)
+                            .padding(15)
+                            .background(Color.gray.opacity(0.15))
+                            .clipShape(Circle())
+                    }
+                    
+                    Spacer()
+                    
+                    Button(action: {
+                        if let alarm = alarmToEdit {
+                            viewModel.updateAlarm(alarm, with: userInput)
+                        } else {
+                            viewModel.scheduleAlarm(with: userInput)
+                        }
+                        dismiss()
+                    }) {
+                        Image(systemName: "checkmark")
+                            .font(.title2.bold())
+                            .foregroundColor(.white)
+                            .padding(15)
+                            .background(Color("OrangeAlarme"))
+                            .clipShape(Circle())
+                    }
+                    
+                }
+                .padding(.top, 55)
+                .padding(.bottom, 30)
+                .padding(.horizontal, 30)
+                
+                HStack(spacing: 12) {
+                    CircularPicker(base: 24, value: Binding(
                         get: { Calendar.current.component(.hour, from: userInput.selectedDate) },
                         set: { newHour in
                             var components = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: userInput.selectedDate)
                             components.hour = newHour
                             userInput.selectedDate = Calendar.current.date(from: components) ?? Date()
                         }
-                    )) {
-                        ForEach(0..<24, id: \.self) { hour in
-                            Text(String(format: "%02d", hour)).font(.system(size: 35))
-                        }
+                    ), mirror: false) { val in
+                        Text(String(format: "%02d", val))
+                            .font(.system(size: 35, design: .rounded))
                     }
-                    .pickerStyle(.wheel)
                     .frame(maxWidth: .infinity)
                     
-                    Picker("Minute", selection: Binding(
+                    CircularPicker(base: 60, value: Binding(
                         get: { Calendar.current.component(.minute, from: userInput.selectedDate) },
                         set: { newMin in
                             var components = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: userInput.selectedDate)
                             components.minute = newMin
                             userInput.selectedDate = Calendar.current.date(from: components) ?? Date()
                         }
-                    )){
-                        ForEach(0..<60, id: \.self) { min in
-                            Text(String(format: "%02d", min)).font(.system(size: 35))
-                        }
+                    ), mirror: true) { val in
+                        Text(String(format: "%02d", val))
+                            .font(.system(size: 35, design: .rounded))
                     }
-                    .pickerStyle(.wheel)
                     .frame(maxWidth: .infinity)
                 }
                 .frame(height: 300)
                 .padding(.horizontal, 20)
+                .padding(.bottom, 30)
                 
                 HStack(spacing: 10) {
                     ForEach(Locale.autoupdatingCurrent.orderedWeekdays, id: \.self) { weekday in
@@ -87,123 +103,151 @@ struct AddAlarmView: View {
                         }) {
                             Text(String(weekday.rawValue.prefix(1)).localizedUppercase)
                                 .font(.system(size: 16, weight: .bold))
-                                .foregroundColor(isSelected ? .white : .black)
+                                .foregroundColor(isSelected ? .white : Color.gray)
                                 .frame(width: 40, height: 40)
-                                .background(isSelected ? Color("OrangeAlarme") : Color("YellowAlarme"))
+                                .background(isSelected ? Color("OrangeAlarme") :                         Color.gray.opacity(0.15))
                                 .clipShape(Circle())
                         }
                     }
                 }
                 
-                VStack(spacing: 20) {
+                HStack() {
+                    Text("Characters to find")
+                        .font(.system(size: 18, weight: .medium))
                     
-                    HStack {
-                        Text("Max Duration")
-                        Spacer()
-                        Picker("", selection: $userInput.durationMinutes) {
-                            Text("5 min").tag(5)
-                            Text("10 min").tag(10)
-                            Text("15 min").tag(15)
-                        }
-                        .tint(.gray)
+                    Spacer()
+                    
+                    Picker("Difficulty", selection: $userInput.targetSpawns) {
+                        Text("1").tag(1 as Int)
+                        Text("2").tag(2 as Int)
+                        Text("3").tag(3 as Int)
+                        Text("4").tag(4 as Int)
+                        Text("5").tag(5 as Int)
                     }
+                    .pickerStyle(.menu)
+                    .tint(.gray)
                 }
-                .padding(.horizontal, 40)
-                .font(.system(size: 18))
+                .padding(.top, 10)
+                .padding(.horizontal, 35)
+                
                 
                 Spacer()
                 
-                Button("Cancel") { dismiss() }
-                    .foregroundColor(.white)
-                    .padding(.vertical, 15)
-                    .padding(.horizontal, 40)
-                    .background(Color(.red))
-                    .clipShape(Capsule())
-                    .padding(.bottom, 30)
-            }
-        }
-    }
-}
-
-extension AlarmForm {
-    init(from alarm: AlarmKit.Alarm) {
-        self.init()
-        
-        if let alertingTime = alarm.alertingTime {
-            self.selectedDate = alertingTime
-        }
-        
-        if let schedule = alarm.schedule,
-           case .relative(let relative) = schedule,
-           case .weekly(let days) = relative.repeats {
-            self.selectedDays = Set(days)
-        }
-        
-        if let postAlert = alarm.countdownDuration?.postAlert {
-            self.durationMinutes = Int(postAlert / 60)
-        }
-    }
-}
-
-struct CircularPicker: View {
-    let range: Range<Int>
-    @Binding var selection: Int
-    let alignment: HorizontalAlignment
-    
-    @State private var dragOffset: CGFloat = 0
-    
-    // Adjusted constants for a better fit
-    private let listHeight: CGFloat = 400
-    private let radius: CGFloat = 350
-    private let spacing: CGFloat = 50 // Space between numbers
-
-    var body: some View {
-        ZStack {
-            // The Curved Edge (Visual only)
-            Circle()
-                .stroke(Color("OrangeAlarme"), lineWidth: 1.5)
-                .background(Circle().fill(Color("YellowAlarme").opacity(0.3)))
-                .frame(width: radius * 2, height: radius * 2)
-                // Position the circle center off-screen to create the arc
-                .offset(x: alignment == .leading ? -radius * 0.85 : radius * 0.85)
-
-            // The Numbers along the curve
-            ForEach(Array(range), id: \.self) { value in
-                let index = CGFloat(value)
-                let currentSelection = CGFloat(selection) - (dragOffset / spacing)
-                let diff = index - currentSelection
-                
-                // Only render numbers close to the center for performance
-                if abs(diff) < 5 {
-                    Text(String(format: "%02d", value))
-                        .font(.system(size: 45, weight: .bold))
-                        .foregroundColor(.black)
-                        // This math places them on the arc
-                        .offset(x: alignment == .leading ? -radius * 0.78 : radius * 0.78)
-                        .rotationEffect(.degrees(Double(diff * 18))) // Curve intensity
-                        .opacity(1.0 - abs(Double(diff) * 0.3)) // Fade out top/bottom
-                }
-            }
-        }
-        .frame(height: listHeight)
-        .contentShape(Rectangle()) // Makes the whole side touchable
-        .gesture(
-            DragGesture()
-                .onChanged { value in
-                    dragOffset = value.translation.height
-                }
-                .onEnded { value in
-                    let velocity = value.predictedEndTranslation.height
-                    let totalDrag = value.translation.height + (velocity / 2)
-                    let itemsMoved = Int(round(totalDrag / spacing))
-                    
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
-                        selection = (selection - itemsMoved) % range.count
-                        if selection < 0 { selection += range.count }
-                        dragOffset = 0
+                if let alarm = alarmToEdit {
+                    Button(action: {
+                        viewModel.deleteAlarm(with: alarm.id)
+                        dismiss()
+                    }) {
+                        Text("Delete")
+                            .foregroundColor(.white)
+                            .fontWeight(.medium)
+                            .padding(.vertical, 15)
+                            .padding(.horizontal, 40)
+                            .background(Color.red.opacity(0.9))
+                            .clipShape(Capsule())
                     }
-                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    .padding(.bottom, 30)
                 }
-        )
+            }
+        }
+    }
+}
+
+struct WheelPickerConfig {
+    var activeTint: Color = .black
+    var radius: CGFloat = 160
+}
+
+struct CircularPicker<Label: View>: View {
+    let base: Int
+    @Binding var value: Int
+    var config = WheelPickerConfig()
+    var mirror: Bool
+    let label: (Int) -> Label
+    
+    @State private var scrollID: Int?
+    
+    var ticks: [Int] {
+        stride(from: -50, through: base + 50, by: 1).map { $0 }
+    }
+    
+    var body: some View {
+        GeometryReader { proxy in
+
+            let parentWidth = proxy.size.width
+            
+            ZStack(alignment: .center) {
+                
+                Image("ill_time_picker")
+                    .resizable()
+                    .scaledToFill()
+                    .scaleEffect(1.2)
+                    .position(x: mirror ? parentWidth : 0, y: 150)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                
+                ScrollView(.vertical, showsIndicators: false) {
+                    LazyVStack(spacing: 0) {
+                        ForEach(ticks, id: \.self) { tickValue in
+                            TickView(value: tickValue, base: base, config: config, mirror: mirror, label: label)
+                                .frame(height: 55)
+                                .id(tickValue)
+                        }
+                    }
+                    .scrollTargetLayout()
+                }
+                .scrollPosition(id: $scrollID, anchor: .center)
+                .scrollTargetBehavior(.viewAligned)
+                .frame(width: parentWidth, height: 300)
+                
+                .onChange(of: scrollID) { oldID, newID in
+                    if let newID = newID {
+                        let continuousValue = (newID % base + base) % base
+                        if value != continuousValue {
+                            value = continuousValue
+                        }
+                    }
+                }
+                .onAppear {
+                    scrollID = value
+                }
+            }
+        }
+        .frame(height: 300)
+    }
+}
+
+struct TickView<Label: View>: View {
+    let value: Int
+    let base: Int
+    let config: WheelPickerConfig
+    let mirror: Bool
+    let label: (Int) -> Label
+    
+    var body: some View {
+        GeometryReader { proxy in
+            let parentWidth = proxy.size.width
+            let midY = proxy.frame(in: .scrollView).midY
+            
+            let centerDistance = midY - 150.0
+            
+            let matchingRadius: CGFloat = 120.0
+            
+            let safeY = min(abs(centerDistance), matchingRadius)
+            let xOffset = sqrt(pow(matchingRadius, 2) - pow(safeY, 2))
+            
+            let xPosition = mirror ? (parentWidth - xOffset) : xOffset
+            
+            let continuousValue = (value % base + base) % base
+            let isCentered = abs(centerDistance) < 25
+            
+            ZStack(alignment: .center) {
+                label(continuousValue)
+                    .foregroundColor(config.activeTint)
+                    .fontWeight(isCentered ? .bold : .regular)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .position(x: xPosition, y: proxy.size.height / 2)
+            .opacity(1.0 - Double(abs(centerDistance) / 140.0))
+        }
     }
 }

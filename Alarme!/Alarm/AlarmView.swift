@@ -1,10 +1,10 @@
 import SwiftUI
-import AlarmKit
 
 struct AlarmView: View {
     @Environment(ViewModel.self) private var viewModel
     @State private var showAddSheet = false
-    @State private var selectedAlarm: AlarmKit.Alarm?
+    @State private var selectedAlarm: AppAlarmRecord?
+    @Binding var flowState: AlarmFlowState
     
     var body: some View {
         ZStack {
@@ -32,14 +32,12 @@ struct AlarmView: View {
                 ScrollView {
                     VStack(spacing: 15) {
                         if viewModel.hasUpcomingAlerts {
-                            let alarms = Array(viewModel.alarmsMap.values)
-                            ForEach(alarms, id: \.0.id) { alarmData in
-                                Button {
-                                    selectedAlarm = alarmData.0
-                                } label: {
-                                    AlarmCardView(alarm: alarmData.0)
-                                }
-                                .buttonStyle(.plain)
+                            ForEach(viewModel.alarmRecords) { alarm in
+                                AlarmCardView(alarm: alarm)
+                                    .contentShape(RoundedRectangle(cornerRadius: 20))
+                                    .onTapGesture {
+                                        selectedAlarm = alarm
+                                    }
                             }
                         } else {
                             Text("No Alarms Set")
@@ -66,6 +64,6 @@ struct AlarmView: View {
 }
 
 #Preview {
-    AlarmView()
-        .environment(ViewModel())
+    AlarmView(flowState: .constant(.none))
+            .environment(ViewModel())
 }
